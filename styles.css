@@ -745,3 +745,12 @@ html, body { overflow-x: clip; }
 .paint-bar .color-name { max-width: 220px; }
 /* כפתור סנכרון */
 .sync-btn.spinning svg { animation: spin 0.9s linear infinite; }
+/* בחירת תיקייה בטופס: דפדוף + חיפוש */
+.folder-picker { display: flex; flex-direction: column; gap: 6px; }
+.fp-head { display: flex; align-items: center; gap: 8px; border: 1px solid var(--border); border-radius: 10px; padding: 6px 10px; background: var(--surface); }
+.fp-path { flex: 1; min-width: 0; font-weight: 600; overflow-wrap: anywhere; }
+.fp-panel { border: 1px solid var(--border); border-radius: 10px; padding: 8px; display: flex; flex-direction: column; gap: 6px; background: var(--surface); }
+.fp-search { width: 100%; box-sizing: border-box; padding: 8px 10px; border: 1px solid var(--border); border-radius: 8px; font: inherit; }
+.fp-list { display: flex; flex-direction: column; gap: 4px; max-height: 34vh; overflow: auto; }
+.fp-item { display: flex; flex-direction: column; align-items: flex-start; text-align: start; gap: 1px; border: 1px solid var(--border); border-radius: 8px; background: var(--bg); padding: 7px 10px; font: inherit; cursor: pointer; }
+.fp-item small { color: var(--muted); font-size: 12px; }

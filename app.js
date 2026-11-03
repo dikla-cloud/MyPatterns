@@ -1,6 +1,6 @@
 /* MyPatterns – אפליקציית מעקב אחרי דוגמאות סריגה המסונכרנת לגוגל דרייב */
 'use strict';
-const APP_V = 71;
+const APP_V = 72;
 
 // גישה מצומצמת: רק לקבצים שהאפליקציה יצרה או שנבחרו בבורר הקבצים של גוגל
 const SCOPES = 'https://www.googleapis.com/auth/drive.file';
@@ -881,16 +881,95 @@ async function tryFetchPdf(url, f) {
 }
 
 // טופס שמירת דוגמה מהרשת: כתובת, שם, תיקייה, ועותק PDF כשהקישור הוא קובץ PDF
+/* ---------------- בחירת תיקייה בתוך טופס: דפדוף + חיפוש בכל התיקיות ---------------- */
+// אינדקס כל התיקיות מתחת לתיקייה הראשית (נבנה בפעם הראשונה שמחפשים, נשמר לכמה דקות)
+let folderIndex = null;
+async function loadFolderIndex() {
+  const root = nav.root();
+  if (folderIndex && folderIndex.root === root.id && Date.now() - folderIndex.at < 5 * 60e3) return folderIndex.list;
+  const out = [], seen = new Set([root.id]);
+  let level = [{ id: root.id, name: root.name, path: [] }];
+  while (level.length && out.length < 1500) {
+    const next = [];
+    const kids = await Promise.all(level.map((f) => drive.list(f.id, true).then((l) => [f, l]).catch(() => [f, []])));
+    for (const [parent, list] of kids) for (const k of list) {
+      if (seen.has(k.id)) continue; seen.add(k.id);
+      const item = { id: k.id, name: k.name, path: [...parent.path, { id: parent.id, name: parent.name }] };
+      out.push(item); next.push(item);
+    }
+    level = next;
+  }
+  folderIndex = { root: root.id, at: Date.now(), list: out };
+  return out;
+}
+function folderPicker(start) {
+  const root = nav.root();
+  const trail = [{ id: root.id, name: root.name }, ...(start ? [] : nav.path)];
+  if (start && start.id !== root.id) trail.push(start);
+  const label = el('span', { class: 'fp-path' });
+  const panel = el('div', { class: 'fp-panel hidden' });
+  const toggle = el('button', { type: 'button', class: 'btn small', onclick: () => { panel.classList.toggle('hidden'); if (!panel.classList.contains('hidden')) { q.focus(); render(); } } }, t('fpChange'));
+  const q = el('input', { type: 'search', class: 'fp-search', placeholder: t('fpSearchPh'), enterkeyhint: 'search' });
+  const crumbs = el('div', { class: 'move-crumbs' });
+  const list = el('div', { class: 'fp-list' });
+  const mk = el('button', { type: 'button', class: 'btn small', onclick: async () => {
+    const name = prompt(t('newFolderPrompt')); if (!name) return;
+    try {
+      const f = await busy(t('creatingFolder'), () => drive.mkdir(name.trim(), trail[trail.length - 1].id));
+      trail.push({ id: f.id, name: f.name }); folderIndex = null; q.value = ''; render();
+    } catch (e) { err(e); }
+  } }, t('newFolder'));
+  panel.append(q, crumbs, list, el('div', { class: 'studio-row' }, mk));
+  const pathText = (arr) => arr.map((x) => x.name).join(' › ');
+  const updLabel = () => { label.textContent = '📁 ' + pathText(trail); };
+  const row = (text, sub, fn) => el('button', { type: 'button', class: 'fp-item', onclick: fn }, el('span', {}, '📁 ' + text), sub ? el('small', {}, sub) : null);
+  let gen = 0;
+  async function render() {
+    const my = ++gen;
+    updLabel();
+    const term = q.value.trim().toLowerCase();
+    crumbs.classList.toggle('hidden', !!term);
+    list.innerHTML = '';
+    list.append(el('p', { class: 'muted small-note' }, t('loading')));
+    if (term) {
+      // חיפוש: כל התיקיות שהשם שלהן מכיל את מה שהוקלד
+      let all = [];
+      try { all = await loadFolderIndex(); } catch (e) { err(e); }
+      if (my !== gen) return;
+      const hits = all.filter((f) => f.name.toLowerCase().includes(term)).slice(0, 60);
+      list.innerHTML = '';
+      if (!hits.length) list.append(el('p', { class: 'muted small-note' }, t('fpNone')));
+      for (const f of hits) list.append(row(f.name, pathText(f.path), () => {
+        trail.length = 0; trail.push(...f.path, { id: f.id, name: f.name }); q.value = ''; render();
+      }));
+      return;
+    }
+    crumbs.innerHTML = '';
+    trail.forEach((x, i) => {
+      if (i) crumbs.append(el('span', { class: 'sep' }, '›'));
+      crumbs.append(el('button', { type: 'button', class: 'btn link', onclick: () => { trail.length = i + 1; render(); } }, i ? x.name : '🏠 ' + x.name));
+    });
+    let kids = [];
+    try { kids = await drive.list(trail[trail.length - 1].id, true); } catch (e) { err(e); }
+    if (my !== gen) return;
+    list.innerHTML = '';
+    if (!kids.length) list.append(el('p', { class: 'muted small-note' }, t('stNoSubShort')));
+    for (const k of kids.sort((a, b) => a.name.localeCompare(b.name))) list.append(row(k.name, '', () => { trail.push({ id: k.id, name: k.name }); render(); }));
+  }
+  q.addEventListener('input', debounce(render, 250));
+  q.addEventListener('keydown', (e) => { if (e.key === 'Enter') e.preventDefault(); });
+  updLabel();
+  return { el: el('div', { class: 'folder-picker' }, el('div', { class: 'fp-head' }, label, toggle), panel), value: () => trail[trail.length - 1] };
+}
+
 function linkSaveForm(prefill = {}, onDone) {
   const urlIn = el('input', { type: 'url', dir: 'ltr', placeholder: 'https://…', value: prefill.url || '' });
   const nameIn = el('input', { type: 'text', placeholder: t('linkNamePh'), value: prefill.title || '' });
   const pasteBtn = el('button', { class: 'btn small', onclick: async () => {
     try { urlIn.value = (await navigator.clipboard.readText()).trim(); updPdf(); nameIn.focus(); } catch { urlIn.focus(); }
   } }, t('paste'));
-  // תיקייה: הנוכחית או אחת מתתי-התיקיות שלה
-  const cur = nav.current();
-  const folderSel = el('select', {}, el('option', { value: cur.id }, '📁 ' + cur.name));
-  for (const f of dash.items.filter((x) => x.mimeType === FOLDER)) folderSel.append(el('option', { value: f.id }, '📁 ' + cur.name + ' › ' + f.name));
+  // תיקייה: מתחילים בנוכחית, אפשר לדפדף או לחפש בכל התיקיות
+  const folderSel = folderPicker();
   const pdfChk = el('input', { type: 'checkbox' }); pdfChk.checked = true;
   const pdfRow = el('label', { class: 'chk hidden' }, pdfChk, t('pdfCopy'));
   const isPdfUrl = (u) => { try { const x = new URL(u); return /\.pdf$/i.test(x.pathname) || /dropbox\.com/.test(x.hostname); } catch { return false; } };
@@ -899,13 +978,13 @@ function linkSaveForm(prefill = {}, onDone) {
   const body = el('div', { class: 'link-form' },
     el('label', { class: 'field' }, el('span', {}, t('linkUrl')), el('div', { class: 'url-row' }, urlIn, navigator.clipboard && navigator.clipboard.readText ? pasteBtn : null)),
     el('label', { class: 'field' }, el('span', {}, t('linkName')), nameIn),
-    el('label', { class: 'field' }, el('span', {}, t('saveIn')), folderSel),
+    el('div', { class: 'field' }, el('span', {}, t('saveIn')), folderSel.el),
     pdfRow);
   const save = async () => {
     const url = normalizeUrl(urlIn.value);
     if (!url) { toast(t('linkInvalid')); urlIn.focus(); return; }
     const name = (nameIn.value.trim() || prefill.fallbackName || hostOf(url)).replace(/[\\/:*?"<>|]/g, ' ').slice(0, 120);
-    const parent = folderSel.value;
+    const parent = folderSel.value().id;
     onDone && onDone();
     try {
       let savedPdf = false;
