@@ -1,6 +1,6 @@
 /* MyPatterns – אפליקציית מעקב אחרי דוגמאות סריגה המסונכרנת לגוגל דרייב */
 'use strict';
-const APP_V = 72;
+const APP_V = 73;
 
 // גישה מצומצמת: רק לקבצים שהאפליקציה יצרה או שנבחרו בבורר הקבצים של גוגל
 const SCOPES = 'https://www.googleapis.com/auth/drive.file';
@@ -1425,7 +1425,7 @@ const dash = {
     $('#searchRow').classList.toggle('hidden', !cur || !$('#studioPane').classList.contains('hidden'));
     if (!cur) {
       $('#grid').innerHTML = ''; $('#emptyNote').classList.add('hidden');
-      $('#crumbs').classList.add('hidden'); $('#recentSection').classList.add('hidden');
+      $('#crumbs').classList.add('hidden'); $('#recentSection').classList.add('hidden'); $('#favSection').classList.add('hidden');
       $('#folderNotes').classList.add('hidden');
       return;
     }
@@ -1446,6 +1446,7 @@ const dash = {
         // "הדוגמאות שיצרתי" תמיד ראשונה
         files.sort((a, b) => (b.appProperties?.kpType === 'designsFolder') - (a.appProperties?.kpType === 'designsFolder'));
         syncRecent();
+        syncFavs();
       }
       this.items = files.filter((f) => !isAppImage(f) && kindOf(f));
       idb.put('lists', key, this.items);
@@ -1466,7 +1467,8 @@ const dash = {
     $('#backBtn').classList.toggle('hidden', atRoot);
     $('#dashTitle').textContent = 'MyPatterns'; // שם התיקייה מופיע בשורת הניווט שמתחת
     $('#recentSection').classList.toggle('hidden', !atRoot || !store.get('recent', []).length);
-    if (atRoot) { c.classList.add('hidden'); this.renderRecent(); return; }
+    $('#favSection').classList.toggle('hidden', !atRoot || !store.get('favs', []).length);
+    if (atRoot) { c.classList.add('hidden'); this.renderRecent(); this.renderFavs(); return; }
     c.classList.remove('hidden');
     c.append(el('button', { onclick: () => { nav.to(0); this.load(); } }, '🏠 ' + (root.name || t('home'))));
     nav.path.forEach((p, i) => {
@@ -1474,6 +1476,18 @@ const dash = {
       c.append(i === nav.path.length - 1 ? el('span', { class: 'cur' }, p.name)
         : el('button', { onclick: () => { nav.to(i + 1); this.load(); } }, p.name));
     });
+  },
+  renderFavs() {
+    const favs = store.get('favs', []);
+    $('#favSection').classList.toggle('hidden', !!nav.path.length || !favs.length);
+    const row = $('#favRow'); row.innerHTML = '';
+    for (const r of favs) {
+      const th = el('div', { class: 'thumb' }, r.cover ? '' : KIND_ICON[r.kind] || '📄');
+      if (r.cover) queueImage(r.cover, (u) => { th.style.backgroundImage = `url("${u}")`; });
+      row.append(el('div', { class: 'recent-item fav-item' },
+        el('button', { class: 'recent-open', onclick: () => openFav(r) }, th, el('span', {}, r.name)),
+        el('button', { class: 'recent-x', title: t('favRemove'), 'aria-label': t('favRemove'), onclick: () => toggleFav(r.meta || { id: r.id, name: r.name, mimeType: r.mime }).catch(err) }, '⭐')));
+    }
   },
   renderRecent() {
     const row = $('#recentRow'); row.innerHTML = '';
@@ -1531,6 +1545,7 @@ const dash = {
     const card = el('div', { class: 'card ' + (isFolder ? 'folder' : 'file'), title: f.name }, cover, meta);
     const st = !isFolder && loadLocalState(f.id);
     if (st && st.c) card.append(el('span', { class: 'progress-dot' }, t('rowN', { n: st.c })));
+    if (!isFolder && isFav(f.id)) card.append(el('span', { class: 'fav-star', title: t('favTitle') }, '⭐'));
     const showMenu = (anchor) => {
       const shown = cover.classList.contains('has-img');
       const items = [{ label: coverId || shown ? t('replaceImage') : t('addImage'), fn: () => setCover(f).catch(err) }];
@@ -1538,6 +1553,7 @@ const dash = {
       if (kind === 'link') items.push({ label: t('openInBrowser'), fn: () => window.open(linkUrl(f), '_blank', 'noopener') });
       if (!isFolder && kind !== 'image' && kind !== 'link') items.push({ label: t('rescanImage'), fn: () => rescanCover(f).catch(err) });
       if (isFolder) items.push({ label: t('rescanFolder'), fn: () => rescanFolder(f).catch(err) });
+      if (!isFolder) items.push({ label: isFav(f.id) ? '⭐ ' + t('favRemove') : '☆ ' + t('favAdd'), fn: () => toggleFav(f).catch(err) });
       items.push({ label: t('notesMenu'), fn: () => openNotes(f) });
       if (f.appProperties && f.appProperties.kpDesign) items.push({ label: t('editInStudio'), fn: () => loadStudio().then(() => Studio.edit(f)).catch(err) });
       items.push({ label: t('renameItem'), fn: () => renameItem(f).catch(err) });
@@ -1655,7 +1671,8 @@ async function openFileById(id, hint) {
   if (String(id).startsWith('local:')) { toast(t('localReopen')); return; }
   let f;
   try { f = await busy(t('opening'), () => drive.get(id)); } catch (e) {
-    if (hint && !navigator.onLine) f = { id, name: hint.name, mimeType: hint.mime || '', appProperties: {} };
+    if (hint && hint.meta && !navigator.onLine) f = hint.meta;
+    else if (hint && !navigator.onLine) f = { id, name: hint.name, mimeType: hint.mime || '', appProperties: {} };
     else return err(e);
   }
   openFile(f);
@@ -1697,6 +1714,61 @@ async function syncRecent() {
   } catch (e) { console.warn('recent sync', e); }
 }
 
+/* ---------------- מועדפים: ⭐ בכל המכשירים + עותק במכשיר לפתיחה מיידית ---------------- */
+const favMeta = (f) => ({ id: f.id, name: f.name, mimeType: f.mimeType, modifiedTime: f.modifiedTime, appProperties: f.appProperties || {}, parents: f.parents });
+const favEntry = (f) => ({ ...recentEntry(f), meta: favMeta(f) });
+const isFav = (id) => store.get('favs', []).some((x) => x.id === id);
+// מורידים את הקובץ למכשיר מראש (במכשיר הזה), כדי שייפתח מיד וגם בלי אינטרנט
+async function cacheForOffline(f) {
+  try {
+    const kind = kindOf(f);
+    if (kind === 'link' || kind === 'folder') return;
+    if (CONVERTED.includes(kind)) await convertedPdf(f); else await fileBlob(f);
+  } catch (e) { console.warn('fav cache', e); }
+}
+async function toggleFav(f) {
+  const on = !isFav(f.id);
+  const list = store.get('favs', []).filter((x) => x.id !== f.id);
+  if (on) list.unshift(favEntry(f));
+  store.set('favs', list);
+  if (f.appProperties) f.appProperties.kpFav = on ? '1' : '0';
+  drive.patch(f.id, { appProperties: { kpFav: on ? '1' : '0' } }).catch((e) => console.warn('fav', e));
+  toast(t(on ? 'favAdded' : 'favRemoved'), 3000);
+  updFavBtn();
+  if (!nav.path.length && !$('#dashView').classList.contains('hidden')) dash.renderFavs();
+  dash.render();
+  if (on) cacheForOffline(f);
+}
+async function syncFavs() {
+  try {
+    const list = await drive.query("appProperties has { key='kpFav' and value='1' }");
+    const old = store.get('favs', []);
+    // שומרים את הסדר הקיים; חדשים ממכשירים אחרים נכנסים בהתחלה
+    const byId = new Map(list.filter((f) => kindOf(f)).map((f) => [f.id, f]));
+    const merged = [...[...byId.keys()].filter((id) => !old.some((x) => x.id === id)), ...old.map((x) => x.id).filter((id) => byId.has(id))].map((id) => favEntry(byId.get(id)));
+    const changed = JSON.stringify(old.map((x) => x.id)) !== JSON.stringify(merged.map((x) => x.id));
+    store.set('favs', merged);
+    if (!nav.path.length && !$('#dashView').classList.contains('hidden')) dash.renderFavs();
+    if (changed && !$('#dashView').classList.contains('hidden')) dash.render(); // הכוכב על הכרטיסים
+    updFavBtn();
+    for (const f of byId.values()) await cacheForOffline(f); // אחד אחרי השני, ברקע
+  } catch (e) { console.warn('fav sync', e); }
+}
+function openFav(r) {
+  // בלי אינטרנט – נפתח מהעותק שבמכשיר
+  if (!navigator.onLine && r.meta) { openFile(r.meta); return; }
+  openFileById(r.id, r);
+}
+function updFavBtn() {
+  const b = $('#favBtn'); if (!b) return;
+  const on = !!(V.file && !V.local && isFav(V.file.id));
+  b.classList.toggle('hidden', !V.file || V.local);
+  b.textContent = on ? '⭐' : '☆';
+  b.title = t(on ? 'favRemove' : 'favAdd');
+  b.classList.toggle('on', on);
+}
+$('#favBtn').onclick = () => { if (V.file && !V.local) toggleFav(V.file).catch(err); };
+
 async function openFile(f, localBlob) {
   closeMenu();
   V.file = f; V.kind = kindOf(f); V.local = !!localBlob; V.ready = false;
@@ -1712,6 +1784,7 @@ async function openFile(f, localBlob) {
   // דוגמה שנוצרה ביצירת דוגמה – עיפרון לעריכה ישירות מהצפייה
   $('#editDesignBtn').classList.toggle('hidden', !(f.appProperties && f.appProperties.kpDesign));
   $('#notesBtn').classList.toggle('has-notes', !!notesOf(f));
+  updFavBtn();
   V.linkUrl = V.kind === 'link' ? linkUrl(f) : '';
   setSync(V.local ? t('localFile') : '');
   content.innerHTML = '';
@@ -1753,6 +1826,7 @@ async function openFile(f, localBlob) {
 async function fileBlob(f) {
   const key = 'file:' + f.id + ':' + (f.modifiedTime || '');
   let blob = await idb.get('blobs', key);
+  if (!blob && !navigator.onLine && store.get('fk.' + f.id, null)) blob = await idb.get('blobs', store.get('fk.' + f.id, null));
   if (!blob) {
     blob = await drive.media(f.id);
     idb.put('blobs', key, blob);
@@ -2538,6 +2612,7 @@ async function syncAll(btn) {
     if (viewerOpen()) await pullViewer();
     if (!$('#dashView').classList.contains('hidden')) await dash.load(true);
     await syncRecent();
+    syncFavs();
     toast(t('syncDone'), 2500);
   } catch (e) { err(e); } finally { btn.classList.remove('spinning'); }
 }
