@@ -1,6 +1,6 @@
 /* MyPatterns – אפליקציית מעקב אחרי דוגמאות סריגה המסונכרנת לגוגל דרייב */
 'use strict';
-const APP_V = 76;
+const APP_V = 77;
 
 // גישה מצומצמת: רק לקבצים שהאפליקציה יצרה או שנבחרו בבורר הקבצים של גוגל
 const SCOPES = 'https://www.googleapis.com/auth/drive.file';
@@ -2415,7 +2415,15 @@ async function newFolder() {
 }
 
 /* ---------------- אירועי דשבורד ---------------- */
-$('#refreshBtn').onclick = () => dash.load(true);
+// רענון: אם יש גרסה חדשה של האפליקציה – מעדכנים אותה; אחרת טוענים מחדש את הרשימה מהדרייב
+$('#refreshBtn').onclick = async () => {
+  try {
+    const html = await (await fetch('index.html?check=' + Date.now(), { cache: 'no-store' })).text();
+    const v = Number((html.match(/app\.js\?v=(\d+)/) || [])[1]);
+    if (v > APP_V) { hardRefresh(); return; }
+  } catch { /* offline */ }
+  dash.load(true);
+};
 $('#settingsBtn').onclick = openSettings;
 $('#editDesignBtn').onclick = () => { const f = V.file; if (f) loadStudio().then(() => Studio.edit(f)).catch(err); };
 // במסך רחב: שדה החיפוש מתחיל מתחת ל"הוספה" ונגמר מתחת ל"יצירת דוגמה"
