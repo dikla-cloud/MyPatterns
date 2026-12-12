@@ -761,3 +761,16 @@ html, body { overflow-x: clip; }
 .grid.list-view .fav-star { position: static; margin-inline-end: 6px; flex: 0 0 auto; }
 .fav-btn { font-size: 20px; }
 .fav-btn.on { color: #e0a800; }
+/* טקסט על רקע הטורקיז – כהה ובולט, על רקע בהיר */
+#dashView .crumbs { margin: 10px 16px 0; padding: 6px 10px; background: rgba(255,255,255,.88); border-radius: 12px; box-shadow: 0 1px 4px rgba(0,0,0,.12); font-size: 15px; }
+#dashView .crumbs button { color: #0b5c63; font-weight: 600; }
+#dashView .crumbs .cur { color: #a3144d; font-weight: 800; }
+#dashView .crumbs .sep { color: #33403f; font-weight: 700; }
+#dashView .section-title { display: inline-block; color: #10282a; font-weight: 800; font-size: 16px; background: rgba(255,255,255,.85); border-radius: 999px; padding: 3px 12px; }
+#dashView .folder-notes:not(.has-notes) .btn.link { color: #10282a; font-weight: 700; background: rgba(255,255,255,.85); border-radius: 999px; padding: 4px 12px; text-decoration: none; }
+#dashView .empty { color: #10282a; }
+#dashView .empty p { background: rgba(255,255,255,.85); border-radius: 12px; padding: 6px 10px; display: inline-block; }
+#dashView #offlineNote, #dashView #authNote { color: #10282a; }
+.card .fav-star { inset-inline-start: auto; inset-inline-end: 8px; background: rgba(255,255,255,.9); border-radius: 50%; width: 30px; height: 30px; display: flex; align-items: center; justify-content: center; box-shadow: var(--shadow); filter: none; }
+.card .progress-dot ~ .fav-star { top: 38px; }
+.grid.list-view .card .fav-star { position: static; }
