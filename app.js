@@ -1,6 +1,6 @@
 /* MyPatterns – אפליקציית מעקב אחרי דוגמאות סריגה המסונכרנת לגוגל דרייב */
 'use strict';
-const APP_V = 75;
+const APP_V = 76;
 
 // גישה מצומצמת: רק לקבצים שהאפליקציה יצרה או שנבחרו בבורר הקבצים של גוגל
 const SCOPES = 'https://www.googleapis.com/auth/drive.file';
@@ -2446,6 +2446,7 @@ $('#menuBtn').onclick = (e) => {
   ];
   if (!$('#installBtn').classList.contains('hidden')) items.push({ label: t('install'), fn: () => $('#installBtn').click() });
   items.push({ label: '⟳ ' + t('refresh'), fn: () => $('#refreshBtn').click() },
+    { label: '⬆️ ' + t('updateApp'), fn: hardRefresh },
     { label: t('about'), fn: openAbout },
     { label: t('privacyLink'), fn: () => { location.href = 'privacy.html'; } });
   openMenu(anchor, items);
@@ -2617,6 +2618,7 @@ async function syncAll(btn) {
     if (!$('#dashView').classList.contains('hidden')) await dash.load(true);
     await syncRecent();
     syncFavs();
+    checkForUpdate();
     toast(t('syncDone'), 2500);
   } catch (e) { err(e); } finally { btn.classList.remove('spinning'); }
 }
@@ -2667,6 +2669,7 @@ async function checkForUpdate() {
   } catch { /* offline */ }
 }
 document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') checkForUpdate(); });
+setInterval(() => { if (!document.hidden) checkForUpdate(); }, 5 * 60e3); // גם כשהאפליקציה נשארת פתוחה הרבה זמן
 
 if (window.pdfjsLib) pdfjsLib.GlobalWorkerOptions.workerSrc = 'vendor/pdf.worker.min.js';
 if ('serviceWorker' in navigator && location.protocol !== 'file:') {
