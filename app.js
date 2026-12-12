@@ -1,6 +1,6 @@
 /* MyPatterns – אפליקציית מעקב אחרי דוגמאות סריגה המסונכרנת לגוגל דרייב */
 'use strict';
-const APP_V = 73;
+const APP_V = 74;
 
 // גישה מצומצמת: רק לקבצים שהאפליקציה יצרה או שנבחרו בבורר הקבצים של גוגל
 const SCOPES = 'https://www.googleapis.com/auth/drive.file';
@@ -1154,11 +1154,15 @@ async function lensSearch(file) {
 
 /* ---------------- ניווט ---------------- */
 const nav = {
-  path: store.get('path', []), // [{id,name}]
+  // נתיב שמור: מסירים כפילויות (אותה תיקייה פעמיים ברצף מלחיצה כפולה)
+  path: store.get('path', []).filter((x, i, a) => !i || a[i - 1].id !== x.id), // [{id,name}]
   root() { return store.get('root', null); },
   current() { return this.path[this.path.length - 1] || this.root(); },
   reset() { this.path = []; store.set('path', []); },
-  push(f) { this.path.push({ id: f.id, name: f.name }); store.set('path', this.path); },
+  push(f) {
+    if (this.current() && this.current().id === f.id) return; // לחיצה כפולה על אותה תיקייה
+    this.path.push({ id: f.id, name: f.name }); store.set('path', this.path);
+  },
   to(i) { this.path = this.path.slice(0, i); store.set('path', this.path); },
 };
 
