@@ -774,3 +774,6 @@ html, body { overflow-x: clip; }
 .card .fav-star { inset-inline-start: auto; inset-inline-end: 8px; background: rgba(255,255,255,.9); border-radius: 50%; width: 30px; height: 30px; display: flex; align-items: center; justify-content: center; box-shadow: var(--shadow); filter: none; }
 .card .progress-dot ~ .fav-star { top: 38px; }
 .grid.list-view .card .fav-star { position: static; }
+/* שיתוף האפליקציה */
+.share-box p { margin: 0 0 10px; line-height: 1.5; }
+.share-link { width: 100%; box-sizing: border-box; padding: 8px 10px; border: 1px solid var(--border); border-radius: 8px; font: inherit; }
