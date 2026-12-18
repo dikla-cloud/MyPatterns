@@ -1,6 +1,6 @@
 /* MyPatterns – אפליקציית מעקב אחרי דוגמאות סריגה המסונכרנת לגוגל דרייב */
 'use strict';
-const APP_V = 78;
+const APP_V = 79;
 
 // גישה מצומצמת: רק לקבצים שהאפליקציה יצרה או שנבחרו בבורר הקבצים של גוגל
 const SCOPES = 'https://www.googleapis.com/auth/drive.file';
@@ -2415,6 +2415,12 @@ async function newFolder() {
 }
 
 /* ---------------- אירועי דשבורד ---------------- */
+// אייקון השיתוף המוכר (שלוש נקודות מחוברות), בשחור
+function shareIcon() {
+  const sp = el('span', { class: 'share-ic', 'aria-hidden': 'true' });
+  sp.innerHTML = '<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2"><circle cx="18" cy="5" r="3" fill="currentColor"/><circle cx="6" cy="12" r="3" fill="currentColor"/><circle cx="18" cy="19" r="3" fill="currentColor"/><path d="M8.6 10.5l6.8-4M8.6 13.5l6.8 4"/></svg>';
+  return sp;
+}
 // שיתוף האפליקציה עם אחרים: חלון השיתוף של הטלפון, ובמחשב – חלון עם הקישור
 async function shareApp() {
   const url = location.origin + location.pathname.replace(/[^/]*$/, '');
@@ -2429,7 +2435,8 @@ async function shareApp() {
   } }, t('shareCopy'));
   const wa = el('a', { class: 'btn', href: 'https://wa.me/?text=' + encodeURIComponent(`${text}\n${url}`), target: '_blank', rel: 'noopener' }, t('shareWhatsapp'));
   const mail = el('a', { class: 'btn', href: `mailto:?subject=${encodeURIComponent('MyPatterns')}&body=${encodeURIComponent(`${text}\n${url}`)}` }, t('shareEmail'));
-  openModal('📤 ' + t('shareApp'), el('div', { class: 'share-box' }, el('p', {}, text), linkIn), [copy, wa, mail]);
+  openModal(t('shareApp'), el('div', { class: 'share-box' }, el('p', {}, text), linkIn), [copy, wa, mail]);
+  $('#modalTitle').prepend(shareIcon(), ' ');
 }
 
 // רענון: אם יש גרסה חדשה של האפליקציה – מעדכנים אותה; אחרת טוענים מחדש את הרשימה מהדרייב
@@ -2470,7 +2477,7 @@ $('#menuBtn').onclick = (e) => {
     { label: '🌐 ' + t('language'), fn: () => $('#langBtn').onclick({ currentTarget: anchor }) },
   ];
   if (!$('#installBtn').classList.contains('hidden')) items.push({ label: t('install'), fn: () => $('#installBtn').click() });
-  items.push({ label: '📤 ' + t('shareApp'), fn: shareApp },
+  items.push({ label: [shareIcon(), ' ' + t('shareApp')], fn: shareApp },
     { label: '⟳ ' + t('refresh'), fn: () => $('#refreshBtn').click() },
     { label: '⬆️ ' + t('updateApp'), fn: hardRefresh },
     { label: t('about'), fn: openAbout },

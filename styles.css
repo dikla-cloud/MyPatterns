@@ -777,3 +777,5 @@ html, body { overflow-x: clip; }
 /* שיתוף האפליקציה */
 .share-box p { margin: 0 0 10px; line-height: 1.5; }
 .share-link { width: 100%; box-sizing: border-box; padding: 8px 10px; border: 1px solid var(--border); border-radius: 8px; font: inherit; }
+.share-ic { display: inline-flex; align-items: center; justify-content: center; width: 22px; color: #111; vertical-align: middle; }
+#modalTitle .share-ic { margin-inline-end: 4px; }
